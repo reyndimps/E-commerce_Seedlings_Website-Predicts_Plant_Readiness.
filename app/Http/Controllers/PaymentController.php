@@ -108,20 +108,19 @@ class PaymentController extends Controller
             $totalAmount = $downpaymentAmount + $reservationFee;
             $remainingBalance = $subtotal - $downpaymentAmount;
 
-            // Handle receipt image upload (store under public/receipts for easy hosting compatibility)
+            // Handle receipt image upload
             $receiptImagePath = null;
             if ($request->hasFile('receipt_image')) {
                 $file = $request->file('receipt_image');
                 $filename = 'receipt_' . time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
-                // Target webroot (Hostinger public_html), not the Laravel /public subfolder
-                $webRoot = realpath(public_path('..')) ?: dirname(public_path());
-                $destination = $webRoot . DIRECTORY_SEPARATOR . 'receipts';
+                // Store in Laravel public folder so it is served directly under php artisan serve
+                $destination = public_path('images/receipts');
                 if (!File::exists($destination)) {
                     File::makeDirectory($destination, 0755, true);
                 }
                 $file->move($destination, $filename);
-                // Save relative path starting with receipts/
-                $receiptImagePath = 'receipts/' . $filename;
+                // Save relative path starting with images/receipts/
+                $receiptImagePath = 'images/receipts/' . $filename;
             }
 
             // Create payment record for the authenticated user (session/web guard)

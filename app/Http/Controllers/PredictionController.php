@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 
 class PredictionController extends Controller
 {
@@ -181,6 +182,67 @@ class PredictionController extends Controller
                     'batch_number' => $request->batch_number,
                     'seed_type' => $request->seed_type
                 ]);
+
+                // Append to CSV for model retraining
+                try {
+                    $csvPath = 'new_prediction_data.csv';
+                    $readyToSell = ($result['ready_to_sell'] ?? false) ? 1 : 0;
+                    
+                    // Prepare the data row matching the dataset structure
+                    // Cast everything to string for accurate comparison with CSV contents
+                    $csvRow = [
+                        (string)$request->seed_type,
+                        (string)$request->age_weeks,
+                        (string)($result['stage_description'] ?? $request->stage_description ?? 'Growing'),
+                        (string)$request->avg_height_in,
+                        (string)$request->soil_type,
+                        (string)($request->fertilizer ?? ''),
+                        (string)($result['care_instructions'] ?? ($result['recommendation'] ?? '')),
+                        (string)$readyToSell
+                    ];
+                    
+                    $fullPath = storage_path('app/' . $csvPath);
+                    $isDuplicate = false;
+                    $isNew = !file_exists($fullPath);
+
+                    // Check if identical data already exists in the CSV to prevent duplicates
+                    if (!$isNew) {
+                        if (($handle = fopen($fullPath, "r")) !== FALSE) {
+                            // Skip header
+                            fgetcsv($handle);
+                            while (($data = fgetcsv($handle)) !== FALSE) {
+                                if ($data === $csvRow) {
+                                    $isDuplicate = true;
+                                    break;
+                                }
+                            }
+                            fclose($handle);
+                        }
+                    }
+
+                    if (!$isDuplicate) {
+                        $fileHandle = fopen($fullPath, 'a');
+                        if ($fileHandle) {
+                            // Add headers if NEW file
+                            if ($isNew) {
+                                fputcsv($fileHandle, [
+                                    'Seed_Type', 'Age_Weeks', 'Stage_Description', 'Avg_Height_in', 
+                                    'Soil_Type', 'Fertilizer', 'Care_Instructions', 'Ready_to_Sell'
+                                ]);
+                            }
+                            
+                            fputcsv($fileHandle, $csvRow);
+                            fclose($fileHandle);
+                            Log::info('Prediction added to NEW retraining dataset CSV', ['path' => $fullPath]);
+                        } else {
+                            Log::warning('Could not open CSV file for appending', ['path' => $fullPath]);
+                        }
+                    } else {
+                        Log::info('Duplicate prediction detected; skipping CSV entry to maintain dataset quality.');
+                    }
+                } catch (\Exception $e) {
+                    Log::error('Failed to append to retraining dataset: ' . $e->getMessage());
+                }
             } catch (\Exception $e) {
                 Log::error('Failed to save prediction', [
                     'error' => $e->getMessage(),

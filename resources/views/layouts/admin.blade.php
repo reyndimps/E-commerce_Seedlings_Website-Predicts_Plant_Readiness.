@@ -898,9 +898,9 @@
                     g.connect(alertAudioContext.destination);
 
                     const now = alertAudioContext.currentTime;
-                    g.gain.setValueAtTime(0.001, now);
-                    g.gain.exponentialRampToValueAtTime(0.12, now + 0.01);
-                    g.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+                    g.gain.setValueAtTime(0.002, now);
+                    g.gain.exponentialRampToValueAtTime(0.35, now + 0.01);
+                    g.gain.exponentialRampToValueAtTime(0.002, now + 0.25);
 
                     o.start(now);
                     o.stop(now + 0.26);

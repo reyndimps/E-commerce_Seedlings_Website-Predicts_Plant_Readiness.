@@ -396,6 +396,8 @@ function updateCharts(charts) {
                     case 'verified':
                     case 'confirmed':
                         return 'rgba(34, 197, 94, 0.8)'; // Green for confirmed/verified
+                    case 'claimed':
+                        return 'rgba(59, 130, 246, 0.8)'; // Blue for claimed
                     case 'rejected':
                     case 'failed':
                         return 'rgba(239, 68, 68, 0.8)'; // Red for rejected/failed

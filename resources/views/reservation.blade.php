@@ -536,6 +536,7 @@
                     }
                 }
                 
+                const isClaimed = status === 'claimed';
                 return `
                     <div class="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-sm hover:shadow-md transition-shadow reservation-card">
                         <!-- Reservation Header -->
@@ -586,14 +587,14 @@
                                         <p class="text-xs text-gray-600">${status === 'verified' || status === 'claimed' ? 'Confirmed' : 'Pending'}</p>
                                     </div>
                                 </div>
-                                <div class="w-12 h-0.5 ${isReadyForPickup ? 'bg-emerald-600' : 'bg-gray-300'} hidden md:block"></div>
-                                <div class="flex items-center progress-step ${isReadyForPickup ? 'active' : ''}">
-                                    <div class="w-8 h-8 ${isReadyForPickup ? 'bg-emerald-600' : 'bg-gray-200'} ${isReadyForPickup ? 'text-white' : 'text-gray-400'} rounded-full flex items-center justify-center text-sm font-semibold">
+                                <div class="w-12 h-0.5 ${isReadyForPickup || isClaimed ? 'bg-emerald-600' : 'bg-gray-300'} hidden md:block"></div>
+                                <div class="flex items-center progress-step ${isReadyForPickup || isClaimed ? 'active' : ''}">
+                                    <div class="w-8 h-8 ${isReadyForPickup || isClaimed ? 'bg-emerald-600' : 'bg-gray-200'} ${isReadyForPickup || isClaimed ? 'text-white' : 'text-gray-400'} rounded-full flex items-center justify-center text-sm font-semibold">
                                         <i class="fas fa-truck"></i>
                                     </div>
                                     <div class="ml-3 text-center">
                                         <p class="text-sm font-semibold text-gray-900">Ready for Pickup</p>
-                                        <p class="text-xs text-gray-600">${isReadyForPickup ? 'Available' : expectedDateText}</p>
+                                        <p class="text-xs text-gray-600">${isClaimed ? 'Claimed' : (isReadyForPickup ? 'Available' : expectedDateText)}</p>
                                     </div>
                                 </div>
                             </div>

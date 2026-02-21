@@ -6,6 +6,7 @@ use App\Models\BatchAlert;
 use App\Models\Payment;
 use App\Models\Plant;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\Storage;
 
@@ -196,6 +197,56 @@ class AdminPaymentController extends Controller
             // When file name only was stored
             if (preg_match('/^receipt_.*\.(jpg|jpeg|png|webp)$/i', basename($normalized))) {
                 $normalized = 'receipts/' . basename($normalized);
+            }
+        }
+
+        $baseName = basename($normalized);
+        if ($baseName === '' || $baseName === '.' || $baseName === '..') {
+            return null;
+        }
+
+        // Serve receipts from Laravel public folder for reliability under php artisan serve
+        $publicDir = public_path('images/receipts');
+        $publicFile = $publicDir . DIRECTORY_SEPARATOR . $baseName;
+
+        if (!File::exists($publicDir)) {
+            File::makeDirectory($publicDir, 0755, true);
+        }
+
+        // If already in public/images/receipts, use it
+        if (file_exists($publicFile)) {
+            return '/images/receipts/' . $baseName;
+        }
+
+        // Attempt to migrate/copy from known legacy locations
+        $candidates = [
+            // Current project-level receipts folder
+            base_path('receipts/' . $baseName),
+            // storage/app/public/receipts (Storage::disk('public'))
+            storage_path('app/public/receipts/' . $baseName),
+            // public/storage/receipts (storage:link)
+            public_path('storage/receipts/' . $baseName),
+            // public/receipts
+            public_path('receipts/' . $baseName),
+        ];
+
+        // Legacy webroot receipts (one level above public)
+        $webRoot = realpath(public_path('..')) ?: dirname(public_path());
+        $candidates[] = $webRoot . DIRECTORY_SEPARATOR . 'receipts' . DIRECTORY_SEPARATOR . $baseName;
+
+        // If imagePath itself is a relative file inside public/, try that too
+        $candidates[] = public_path($normalized);
+
+        foreach ($candidates as $candidate) {
+            if ($candidate && file_exists($candidate)) {
+                try {
+                    File::copy($candidate, $publicFile);
+                } catch (\Exception $e) {
+                    // If copy fails, continue checking other candidates
+                }
+                if (file_exists($publicFile)) {
+                    return '/images/receipts/' . $baseName;
+                }
             }
         }
 

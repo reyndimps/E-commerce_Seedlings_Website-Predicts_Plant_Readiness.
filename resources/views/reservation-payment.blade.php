@@ -364,8 +364,8 @@
                         <!-- Financial Summary -->
                         <div class="px-6 py-5 space-y-3">
                             <div class="flex justify-between text-sm"><span class="text-gray-600">Subtotal</span><span id="paymentSubtotal" class="text-gray-900 font-medium">₱0.00</span></div>
-                            <div class="flex justify-between text-sm"><span class="text-gray-600">Reservation fee</span><span id="paymentFee" class="text-gray-900 font-medium">₱0.00</span></div>
                             <div class="border-t border-gray-300 my-2"></div>
+                            <div class="flex justify-between text-sm"><span class="text-gray-600">Reservation fee</span><span id="paymentFee" class="text-gray-900 font-medium">₱0.00</span></div>
                             <div class="flex justify-between text-sm"><span class="text-gray-600">Downpayment (20%)</span><span id="paymentDownpayment" class="text-gray-900 font-medium">₱0.00</span></div>
                             <div class="border-t border-gray-500 my-2"></div>
                             <div class="flex justify-between text-base font-semibold"><span class="text-gray-900">Total Amount</span><span id="sumTotal" class="text-emerald-600">₱0.00</span></div>

@@ -459,203 +459,97 @@ for i, test in enumerate(test_cases, 1):
     for key, value in result.items():
         print(f"     {key}: {value}")
 
-# ============================================================================
-#                        CELL 9: RETRAIN MODEL WITH NEW DATA
-# ============================================================================
-"""
-WHAT THIS DOES:
-  Retrains the model with NEW data from your Laravel system.
-  This allows the model to LEARN from actual plant progress records
-  entered by owners/admins.
+# =============================================================================
+# CELL 9: MODEL UPDATE USING TESTING / PRODUCTION FEEDBACK
+# =============================================================================
+import os
+from sklearn.metrics import accuracy_score
 
-HOW IT WORKS:
-  1. Export new plant progress data from Laravel (as CSV)
-  2. Load and combine with original dataset
-  3. Retrain the model with combined data
-  4. Export updated models
-
-IMPORTANT:
-  - The model DOES NOT automatically learn from new data
-  - You must manually retrain periodically (weekly/monthly)
-  - More data = Better predictions!
-"""
-def load_new_data_from_laravel(new_data_path):
-    """
-    Load new plant progress data exported from Laravel system.
-
-    Expected CSV format (from Laravel export):
-    - Seed_Type: Plant type (Mango, Avocado, etc.)
-    - Age_Weeks: Age in weeks (calculated from date_planted)
-    - Soil_Type: Soil type (Loam Soil, Sandy Soil, etc.)
-    - Avg_Height_in: Actual measured height in inches (from progress records)
-    - Ready_to_Sell: 1 if ready, 0 if not (based on actual sales/status)
-    - Stage_Description: Growth stage
-    - Care_Instructions: Care recommendations
-    - Fertilizer: Fertilizer used
-
-    To export from Laravel, create a command:
-    php artisan export:plant-progress-data
-    """
-    try:
-        new_df = pd.read_csv(new_data_path)
-        print(f"✓ New data loaded: {len(new_df)} records")
-        print(f"✓ Columns: {list(new_df.columns)}")
-
-        # Validate required columns
-        required_cols = ['Seed_Type', 'Age_Weeks', 'Soil_Type', 'Avg_Height_in', 'Ready_to_Sell']
-        missing_cols = [col for col in required_cols if col not in new_df.columns]
-
-        if missing_cols:
-            print(f"❌ Missing required columns: {missing_cols}")
-            return None
-
-        # Check for missing values in critical columns
-        critical_missing = new_df[required_cols].isnull().sum()
-        if critical_missing.any():
-            print(f"⚠️ Missing values in critical columns:")
-            print(critical_missing[critical_missing > 0])
-            # Remove rows with missing critical data
-            new_df = new_df.dropna(subset=required_cols)
-            print(f"✓ Removed rows with missing data. Remaining: {len(new_df)} records")
-
-        return new_df
-    except Exception as e:
-        print(f"❌ Error loading new data: {str(e)}")
-        return None
-
-
-def combine_datasets(original_df, new_df):
-    """
-    Combine original dataset with new data from Laravel.
-    Removes duplicates and ensures consistent format.
-    """
-    print("\n" + "="*60)
-    print("COMBINING DATASETS")
-    print("="*60)
-
-    # Ensure both have same columns
-    common_cols = list(set(original_df.columns) & set(new_df.columns))
-    original_df = original_df[common_cols]
-    new_df = new_df[common_cols]
-
-    # Combine datasets
-    combined_df = pd.concat([original_df, new_df], ignore_index=True)
-    print(f"✓ Combined: {len(original_df)} original + {len(new_df)} new = {len(combined_df)} total")
-
-    # Remove duplicates (same Seed_Type, Age_Weeks, Soil_Type, Avg_Height_in)
-    before_dedup = len(combined_df)
-    combined_df = combined_df.drop_duplicates(
-        subset=['Seed_Type', 'Age_Weeks', 'Soil_Type', 'Avg_Height_in'],
-        keep='last'  # Keep newer records if duplicates exist
-    )
-    after_dedup = len(combined_df)
-
-    if before_dedup != after_dedup:
-        print(f"✓ Removed {before_dedup - after_dedup} duplicate records")
-
-    print(f"✓ Final dataset size: {len(combined_df)} records")
-
-    return combined_df
-
-
-def retrain_model_with_new_data(original_df, new_data_path=None):
-    """
-    Retrain the model with new data from Laravel system.
-
-    Steps:
-    1. Load new data (if path provided)
-    2. Combine with original dataset
-    3. Retrain model
-    4. Evaluate performance
-    5. Export updated models
-    """
-    print("\n" + "="*70)
-    print("🔄 RETRAINING MODEL WITH NEW DATA")
-    print("="*70)
-
-    # Update global variables
+def update_model_from_feedback(original_df, new_data_path):
     global rf_model, le_seed, le_soil, processed_df
 
-    # Step 1: Load new data
-    if new_data_path:
-        new_df = load_new_data_from_laravel(new_data_path)
-        if new_df is None:
-            print("❌ Failed to load new data. Using original dataset only.")
-            combined_df = original_df.copy()
-        else:
-            # Step 2: Combine datasets
-            combined_df = combine_datasets(original_df, new_df)
-    else:
-        print("ℹ️ No new data path provided. Using original dataset.")
-        combined_df = original_df.copy()
+    print("\n🔄 MODEL UPDATE PROCESS STARTED")
 
-    # Step 3: Preprocess combined data
-    print("\n📊 Preprocessing combined dataset...")
+    # -------------------------------------------------
+    # 1. Load new labeled data from Laravel
+    # -------------------------------------------------
+    if not os.path.exists(new_data_path):
+        print("❌ No new feedback data found. Model not updated.")
+        return rf_model
+
+    new_df = pd.read_csv(new_data_path)
+    print(f"✓ Loaded new feedback data: {len(new_df)} records")
+
+    # -------------------------------------------------
+    # 2. Combine old + new data
+    # -------------------------------------------------
+    combined_df = pd.concat([original_df, new_df], ignore_index=True)
+
+    # Remove duplicates (keep latest feedback)
+    combined_df = combined_df.drop_duplicates(
+        subset=['Seed_Type', 'Age_Weeks', 'Soil_Type', 'Avg_Height_in'],
+        keep='last'
+    )
+
+    print(f"✓ Combined dataset size: {len(combined_df)} records")
+
+    # -------------------------------------------------
+    # 3. Preprocess combined dataset
+    # -------------------------------------------------
     X_new, y_new, encoders_new = preprocess_data(combined_df)
-
-    if X_new is None:
-        print("❌ Preprocessing failed!")
-        return None
-
     le_seed_new, le_soil_new, processed_df_new = encoders_new
 
-    # Step 4: Split data
-    print("\n📊 Splitting data for training...")
-    X_train_new, X_test_new, y_train_new, y_test_new = split_data(X_new, y_new)
+    # -------------------------------------------------
+    # 4. Train-test split (same random state for fairness)
+    # -------------------------------------------------
+    X_train_new, X_test_new, y_train_new, y_test_new = split_data(
+        X_new, y_new, test_size=0.2, random_state=42
+    )
 
-    # Step 5: Retrain model
-    print("\n🌲 Retraining Random Forest model...")
+    # -------------------------------------------------
+    # 5. Evaluate OLD model on new test set
+    # -------------------------------------------------
+    old_predictions = rf_model.predict(X_test_new)
+    old_accuracy = accuracy_score(y_test_new, old_predictions)
+
+    # -------------------------------------------------
+    # 6. Train NEW model
+    # -------------------------------------------------
     rf_model_new = train_model(X_train_new, y_train_new)
 
-    # Step 6: Evaluate new model
-    print("\n📈 Evaluating retrained model...")
-    y_pred_new = rf_model_new.predict(X_test_new)
-    accuracy_new = accuracy_score(y_test_new, y_pred_new)
+    new_predictions = rf_model_new.predict(X_test_new)
+    new_accuracy = accuracy_score(y_test_new, new_predictions)
 
-    print("\n" + "="*60)
-    print("RETRAINED MODEL PERFORMANCE")
-    print("="*60)
-    print(f"Accuracy: {accuracy_new:.4f} ({accuracy_new*100:.2f}%)")
-    print(f"Training samples: {len(X_train_new)}")
-    print(f"Test samples: {len(X_test_new)}")
+    # -------------------------------------------------
+    # 7. Compare results
+    # -------------------------------------------------
+    print("\n📊 MODEL COMPARISON RESULTS")
+    print(f"   Old model accuracy: {old_accuracy:.4f}")
+    print(f"   New model accuracy: {new_accuracy:.4f}")
+    print(f"   Accuracy change: {new_accuracy - old_accuracy:+.4f}")
 
-    # Compare with original model (if available)
-    if 'rf_model' in globals():
-        y_pred_old = rf_model.predict(X_test_new)
-        accuracy_old = accuracy_score(y_test_new, y_pred_old)
-        improvement = accuracy_new - accuracy_old
-        print(f"\n📊 Comparison with Original Model:")
-        print(f"   Original Accuracy: {accuracy_old:.4f} ({accuracy_old*100:.2f}%)")
-        print(f"   New Accuracy:      {accuracy_new:.4f} ({accuracy_new*100:.2f}%)")
-        if improvement > 0:
-            print(f"   ✅ Improvement: +{improvement:.4f} (+{improvement*100:.2f}%)")
-        elif improvement < 0:
-            print(f"   ⚠️ Decrease: {improvement:.4f} ({improvement*100:.2f}%)")
-        else:
-            print(f"   ➡️ No change")
+    # -------------------------------------------------
+    # 8. Update deployed model ONLY if improved
+    # -------------------------------------------------
+    if new_accuracy >= old_accuracy:
+        rf_model = rf_model_new
+        le_seed = le_seed_new
+        le_soil = le_soil_new
+        processed_df = processed_df_new
 
-    # Step 7: Export updated models
-    print("\n💾 Exporting updated models...")
-    try:
-        joblib.dump(rf_model_new, 'rf_readiness_model.pkl')
-        joblib.dump(le_seed_new, 'label_encoder_seed.pkl')
-        joblib.dump(le_soil_new, 'label_encoder_soil.pkl')
+        joblib.dump(rf_model, 'rf_readiness_model.pkl')
+        joblib.dump(le_seed, 'label_encoder_seed.pkl')
+        joblib.dump(le_soil, 'label_encoder_soil.pkl')
 
-        print("✅ Models exported successfully!")
-        print("   - rf_readiness_model.pkl")
-        print("   - label_encoder_seed.pkl")
-        print("   - label_encoder_soil.pkl")
-        print("\n💡 Next steps:")
-        print("   1. Download these files from Colab")
-        print("   2. Replace files in app/Services/ML/ directory")
-        print("   3. Restart Flask API to load new models")
+        print("\n✅ Model improved — updated model deployed and saved")
+    else:
+        print("\n⚠️ New model did NOT improve — keeping existing model")
 
-    except Exception as e:
-        print(f"❌ Error exporting models: {str(e)}")
+    return rf_model
 
-    rf_model = rf_model_new
-    le_seed = le_seed_new
-    le_soil = le_soil_new
-    processed_df = processed_df_new
 
-    return rf_model_new, le_seed_new, le_soil_new
+# -------------------------------------------------
+# RUN MODEL UPDATE
+# -------------------------------------------------
+feedback_file = 'plant_progress_ml_export.csv'
+update_model_from_feedback(df, feedback_file)

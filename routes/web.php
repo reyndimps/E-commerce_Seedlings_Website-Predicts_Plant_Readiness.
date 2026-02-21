@@ -3,10 +3,57 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\UserDashboardController;
+use Illuminate\Support\Facades\Response;
+
+/*
+|--------------------------------------------------------------------------
+| Web Routes
+|--------------------------------------------------------------------------
+*/
 
 Route::get('/test-auth', function () {
     return view('test-auth');
 });
+
+Route::get('/receipts/{filename}', function ($filename) {
+    $name = basename($filename);
+    if ($name === '' || $name !== $filename) {
+        abort(404);
+    }
+
+    // 0) Laravel project root receipts
+    $candidateProject = base_path('receipts/' . $name);
+    if (file_exists($candidateProject)) {
+        return response()->file($candidateProject);
+    }
+
+    // 0.5) Laravel storage/app/public/receipts (when using Storage::disk('public'))
+    $candidateStoragePublic = storage_path('app/public/receipts/' . $name);
+    if (file_exists($candidateStoragePublic)) {
+        return response()->file($candidateStoragePublic);
+    }
+
+    // 0.6) Laravel public/storage/receipts (when storage:link or manual copy exists)
+    $candidatePublicStorage = public_path('storage/receipts/' . $name);
+    if (file_exists($candidatePublicStorage)) {
+        return response()->file($candidatePublicStorage);
+    }
+
+    // 1) Laravel public/receipts
+    $candidatePublic = public_path('receipts/' . $name);
+    if (file_exists($candidatePublic)) {
+        return response()->file($candidatePublic);
+    }
+
+    // 2) Project webroot receipts (one level above public)
+    $webRoot = realpath(public_path('..')) ?: dirname(public_path());
+    $candidateWebRoot = $webRoot . DIRECTORY_SEPARATOR . 'receipts' . DIRECTORY_SEPARATOR . $name;
+    if (file_exists($candidateWebRoot)) {
+        return response()->file($candidateWebRoot);
+    }
+
+    abort(404);
+})->where('filename', '[^/]+');
 
 // Guest-only routes (redirect if authenticated)
 Route::middleware(['web', 'guest'])->group(function () {
@@ -105,8 +152,6 @@ Route::middleware(['auth', 'role:admin', 'no-cache'])->group(function () {
 
 });
 
-
-
 // Shared routes (both admin and customer can access)
 Route::middleware(['auth', 'authenticated-only', 'no-cache'])->group(function () {
     Route::get('/settings', function () {
@@ -168,7 +213,6 @@ Route::middleware(['auth', 'customer-only', 'no-cache'])->group(function () {
     Route::post('/api/notifications/mark-read', [App\Http\Controllers\NotificationController::class, 'markAsRead']);
     Route::post('/api/notifications/mark-all-read', [App\Http\Controllers\NotificationController::class, 'markAllAsRead']);
 });
-
 
 // Public routes (accessible by everyone, no authentication required)
 Route::get('/', function () {

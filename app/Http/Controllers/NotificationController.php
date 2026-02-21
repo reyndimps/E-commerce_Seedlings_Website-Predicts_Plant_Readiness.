@@ -29,19 +29,21 @@ class NotificationController extends Controller
 
             // Get recent payments for the user (optimized query)
             $payments = Payment::where('user_id', $user->id)
-                ->select('id', 'status', 'created_at', 'verified_at', 'reserved_plants', 'pickup_reminders', 'reservation_code')
+                ->select('id', 'status', 'created_at', 'verified_at', 'picked_up_at', 'completed_at', 'reserved_plants', 'pickup_reminders', 'reservation_code')
                 ->orderBy('created_at', 'desc')
                 ->limit(5) // Reduced from 10 to 5 for faster loading
                 ->get();
 
             foreach ($payments as $payment) {
                 // Payment status notifications
+                $displayCode = $payment->reservation_code ?: str_pad($payment->id, 6, '0', STR_PAD_LEFT);
+
                 if ($payment->status === 'verified') {
                     $notifications[] = [
                         'id' => 'payment_verified_' . $payment->id,
                         'type' => 'payment',
                         'title' => 'Payment Verified',
-                        'message' => 'Your payment for Reservation #' . str_pad($payment->id, 6, '0', STR_PAD_LEFT) . ' has been verified.',
+                        'message' => 'Your payment for Reservation #' . $displayCode . ' has been verified.',
                         'time' => $this->getTimeAgo($payment->verified_at ?? $payment->created_at),
                         'read' => false,
                         'icon' => 'fas fa-check-circle',
@@ -53,7 +55,7 @@ class NotificationController extends Controller
                         'id' => 'payment_pending_' . $payment->id,
                         'type' => 'payment',
                         'title' => 'Payment Pending',
-                        'message' => 'Your payment for Reservation #' . str_pad($payment->id, 6, '0', STR_PAD_LEFT) . ' is being reviewed.',
+                        'message' => 'Your payment for Reservation #' . $displayCode . ' is being reviewed.',
                         'time' => $this->getTimeAgo($payment->created_at),
                         'read' => false,
                         'icon' => 'fas fa-clock',
@@ -65,12 +67,25 @@ class NotificationController extends Controller
                         'id' => 'payment_rejected_' . $payment->id,
                         'type' => 'payment',
                         'title' => 'Payment Rejected',
-                        'message' => 'Your payment for Reservation #' . str_pad($payment->id, 6, '0', STR_PAD_LEFT) . ' has been rejected.',
+                        'message' => 'Your payment for Reservation #' . $displayCode . ' has been rejected.',
                         'time' => $this->getTimeAgo($payment->created_at),
                         'read' => false,
                         'icon' => 'fas fa-times-circle',
                         'color' => 'text-red-600',
                         'created_at' => $payment->created_at
+                    ];
+                } elseif ($payment->status === 'claimed') {
+                    $claimedAt = $payment->completed_at ?? $payment->picked_up_at ?? $payment->created_at;
+                    $notifications[] = [
+                        'id' => 'reservation_claimed_' . $payment->id,
+                        'type' => 'reservation',
+                        'title' => 'Reservation Claimed',
+                        'message' => 'Your Reservation #' . $displayCode . ' has been claimed and marked as fully paid.',
+                        'time' => $this->getTimeAgo($claimedAt),
+                        'read' => false,
+                        'icon' => 'fas fa-box-open',
+                        'color' => 'text-emerald-600',
+                        'created_at' => $claimedAt
                     ];
                 }
 
